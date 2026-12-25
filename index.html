@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#082e32">
+<title>Straits Signal — Bitcoin in USD</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/signal.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./design/plate.css">
+<link rel="stylesheet" href="./app.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body class="paused">
+<main><section id="sky" aria-label="Bitcoin quote"><div class="readout">
+<div class="row"><h1><svg viewBox="0 0 32 32" width="32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#ff8555"/><path fill="#082e32" fill-rule="evenodd" transform="rotate(14 16 16)" d="M10 8h3V5h2v3h2V5h2v3q8 2 3 8 6 6-3 8v3h-2v-3h-2v3h-2v-3H9l1-3h2V11h-2zm6 3v4q8 0 3-4zm0 6v4q9 0 4-4z"/></svg>Bitcoin</h1><button id="refresh" type="button" aria-label="Refresh quote"><svg aria-hidden="true" width="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2 6M14 11h6V5"/></svg></button></div>
+<div class="row meta"><b>1 BTC / USD</b><strong id="quality" role="status">Checking…</strong></div>
+<div id="price">···</div><div id="stamp">Coinbase spot · No update yet</div><div id="reason"></div></div>
+<svg id="sea" viewBox="0 0 420 160" preserveAspectRatio="none" aria-hidden="true"></svg></section>
+<section id="paper" aria-label="Price alerts"><div id="panel"></div><div id="announce" class="sr-only" role="alert"></div></section></main>
+</body></html>
