@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {chromium} = require('playwright');
@@ -38,6 +39,18 @@ const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
       if (!app) throw new Error('No launched application page was observed.');
       await app.waitForFunction(()=>matchMedia('(display-mode:standalone)').matches,{},{timeout:3500});
       result.install.standalone = true;
+      const edge = app.locator('#status-edge');
+      const measureEdge = () => edge.evaluate(el => {
+        const rect = el.getBoundingClientRect(), css = getComputedStyle(el);
+        return [rect.top,rect.left,Math.abs(rect.width-document.documentElement.clientWidth)<1,rect.height,css.position,css.backgroundColor,css.pointerEvents];
+      });
+      assert.deepEqual(await measureEdge(),[0,0,true,12,'fixed','rgb(16, 29, 57)','none']);
+      const appCDP = await context.newCDPSession(app);
+      await appCDP.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:47}});
+      await app.waitForFunction(()=>document.querySelector('#status-edge').offsetHeight===59);
+      assert.deepEqual(await measureEdge(),[0,0,true,59,'fixed','rgb(16, 29, 57)','none']);
+      await appCDP.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:0}});
+      result.install.navyEdgeWithAndWithoutInset = true;
       result.installedPeriodic = await probe(app);
       await fs.mkdir('evidence',{recursive:true});
       await app.locator('#new').waitFor();

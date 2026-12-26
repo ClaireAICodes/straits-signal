@@ -18,7 +18,10 @@ const {serve} = require('./serve.cjs');
     const meta = name => page.locator(`meta[name="${name}"]`).evaluateAll(tags => tags.map(tag => tag.content));
     assert.match((await meta('viewport'))[0], /viewport-fit=cover/);
     assert.deepEqual(await meta('apple-mobile-web-app-capable'), ['yes']);
-    assert.deepEqual(await meta('apple-mobile-web-app-status-bar-style'), ['black-translucent']);
+    assert.deepEqual(await meta('apple-mobile-web-app-status-bar-style'), []);
+    const edge = page.locator('#status-edge');
+    await edge.waitFor({state:'attached'});
+    assert.equal(await edge.isVisible(), false, 'normal browser chrome does not need a fixed edge');
     const measure = () => page.evaluate(() => {
       const sky = document.querySelector('#sky');
       const header = document.querySelector('#sky header');
@@ -30,6 +33,6 @@ const {serve} = require('./serve.cjs');
     await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:0}});
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#sky')).paddingTop === '14px');
     assert.equal((await measure()).headerTop,14);
-    console.log('iOS standalone metadata, navy safe-area fill, and header clearance with and without an emulated top inset passed.');
+    console.log('iOS launch metadata and header clearance pass in mobile emulation; the edge is hidden in browser mode.');
   } finally { await browser?.close(); local?.server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

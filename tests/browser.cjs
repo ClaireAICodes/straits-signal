@@ -283,7 +283,7 @@ async function layout(p,width,state,capture=true) {
     releaseShort(); await first.evaluate(()=>window.shortCommitted);
     assert.equal(await cooldown(openTab),reason,'late shorter 503 must not replace the 429');
     await first.evaluate(()=>navigator.serviceWorker.controller || new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(),{once:true})));
-    assert.deepEqual(await first.evaluate(()=>caches.keys()),[`straits-signal-v5:${url}`]);
+    assert.deepEqual(await first.evaluate(()=>caches.keys()),[`straits-signal-v6:${url}`]);
     await first.locator('#refresh').evaluate(button=>button.click());
     await first.reload(); assert.equal(await cooldown(first),reason);
     await first.close();

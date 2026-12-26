@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101d39">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Straits Signal — Bitcoin in SGD</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/signal.svg" type="image/svg+xml">
@@ -13,6 +12,7 @@
 <script type="module" src="./app.js"></script>
 </head>
 <body class="paused">
+<div id="status-edge" aria-hidden="true"></div>
 <main>
   <section id="sky" aria-label="Bitcoin quote">
     <header class="row"><h1><svg width="31" height="28" viewBox="0 0 31 28" aria-hidden="true"><path d="M2 13Q9 8 15 13T29 13M2 20Q9 15 15 20T29 20" fill="none" stroke="#ff9866" stroke-width="3" stroke-linecap="round"/><circle cx="21" cy="6" r="4.5" fill="#ffca82"/></svg>Straits Signal</h1><button id="refresh" type="button" aria-label="Refresh quote"><svg aria-hidden="true" width="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2 6M14 11h6V5"/></svg>Refresh</button></header>
