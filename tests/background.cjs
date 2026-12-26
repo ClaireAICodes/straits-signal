@@ -40,7 +40,7 @@ const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
       result.install.standalone = true;
       result.installedPeriodic = await probe(app);
       await fs.mkdir('evidence',{recursive:true});
-      await app.locator('#panel .primary').waitFor();
+      await app.locator('#new').waitFor();
       await app.waitForFunction(()=>document.querySelector('#quality').textContent==='Fresh');
       await app.screenshot({path:'evidence/desktop-installed.png'});
       await app.close();
@@ -50,6 +50,7 @@ const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
     result.appTabsClosed = context.pages().length===1 && context.pages()[0]===blank;
     result.closedWaitMs=3000; await wait(result.closedWaitMs);
     result.actualClosedEvent = 'Not verified; no forced event or test event handler was used.';
+    if (result.install.errors.length || !result.install.standalone || result.install.attemptError) process.exitCode=1;
     if (result.install.installed) {
       const cleanupCDP=await context.newCDPSession(blank);
       await cleanupCDP.send('PWA.uninstall',{manifestId:url});

@@ -3,8 +3,8 @@ import {isFresh} from './quote.js';
 let opening;
 function database() {
   return opening ??= new Promise((resolve, reject) => {
-    // Keep legacy SGD quotes and alerts untouched in their original database.
-    const request = indexedDB.open('straits-signal-usd', 1);
+    // Reopen the original SGD v1 schema; never open the separate USD database.
+    const request = indexedDB.open('straits-signal', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('local');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

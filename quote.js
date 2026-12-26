@@ -4,7 +4,7 @@ export function isFresh(quote, now = Date.now()) {
   return Boolean(quote && quote.at <= now + 5000 && now - quote.at <= MAX_AGE);
 }
 export async function fetchQuote() {
-  const response = await fetch(`https://api.coinbase.com/v2/prices/BTC-USD/spot?_=${Date.now()}`, {
+  const response = await fetch(`https://api.coinbase.com/v2/prices/BTC-SGD/spot?_=${Date.now()}`, {
     cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10_000)
   });
   if (!response.ok) {
@@ -21,7 +21,7 @@ export async function fetchQuote() {
   const at = Date.parse(response.headers.get('Last-Modified'));
   const observed = Date.now();
   const parts = /^(\d{1,9})(?:\.(\d+))?$/.exec(data?.amount);
-  if (!parts || data.base !== 'BTC' || data.currency !== 'USD') throw new Error('Coinbase returned an invalid BTC–USD price.');
+  if (!parts || data.base !== 'BTC' || data.currency !== 'SGD') throw new Error('Coinbase returned an invalid BTC–SGD price.');
   const fraction = (parts[2] || '').padEnd(3, '0');
   const cents = Number(parts[1])*100 + Number(fraction.slice(0,2)) + (Number(fraction[2]) >= 5 ? 1 : 0);
   if (!cents || !isFresh({at}, observed)) throw new Error('Coinbase did not supply a recent, dated spot price.');

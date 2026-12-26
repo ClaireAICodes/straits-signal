@@ -1,6 +1,7 @@
-const cacheName = `straits-signal-v3:${self.registration.scope}`;
-const shell = ['./', './index.html', './app.css', './design/plate.css', './app.js', './art.js', './quote.js', './store.js', './manifest.webmanifest', './icons/signal.svg', './icons/signal-192.png', './icons/signal-512.png'];
+const cacheName = `straits-signal-v4:${self.registration.scope}`;
+const shell = ['./', './index.html', './app.css', './app.js', './quote.js', './store.js', './manifest.webmanifest', './icons/signal.svg', './icons/signal-192.png', './icons/signal-512.png'];
 const urls = new Set(shell.map(path => new URL(path,self.registration.scope).href));
+// Let an update wait until existing clients close. Never swap the shell beneath an open tab.
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell.map(path => new Request(new URL(path,self.registration.scope), {cache:'reload'}))))));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   for (const key of await caches.keys()) if (key.startsWith('straits-signal-v') && key.endsWith(`:${self.registration.scope}`) && key !== cacheName) await caches.delete(key);

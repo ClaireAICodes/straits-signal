@@ -1,32 +1,31 @@
-import {engrave} from './art.js';
 import {CADENCE, MAX_AGE, fetchQuote, isFresh} from './quote.js';
 import {state, meets, claim, recordQuote} from './store.js';
 
 const $ = id => document.getElementById(id);
-const panel = $('panel');
+const panel = $('panel'), sheet = $('sheet'), content = $('sheet-content');
 const number = new Intl.NumberFormat('en-SG');
 const time = new Intl.DateTimeFormat('en-SG', {timeZone:'Asia/Singapore', dateStyle:'medium', timeStyle:'medium', hourCycle:'h23'});
 const stamp = at => `${time.format(at)} SGT`;
 const parts = cents => [number.format(Math.floor(cents/100)), String(cents%100).padStart(2,'0')];
 const amount = (cents, full = false) => { const [whole, fraction] = parts(cents); return `${whole}${full || fraction !== '00' ? '.'+fraction : ''}`; };
-const money = (cents, full = false) => `US$${amount(cents, full)}`;
+const money = (cents, full = false) => `S$${amount(cents, full)}`;
 const direction = a => `At or ${a.direction === 'up' ? 'above' : 'below'}`;
 const note = 'Checks run while the app is active and resume on reopen. Brief moves between checks or while closed can be missed.';
-const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('straits-signal-usd') : null;
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('straits-signal') : null;
 let saved = {alerts:[], quote:null}, live, editor, busy = false, problem = '';
 let cooldown, nextCheck = 0, expiry, timer, storageError = false, listKey, suspended = false, generation = 0;
 const waiting = () => cooldown?.until > Date.now();
 function mergeCooldown(known, candidate) {
   return !known || candidate.until > known.until || (candidate.until === known.until && candidate.limited) ? candidate : known;
 }
-const desktop = matchMedia('(min-width:960px)');
 const refresh = $('refresh');
-engrave($('sea'));
-function coast() {
-  document.body.classList.toggle('editor', Boolean(editor));
-  $('sea').setAttribute('viewBox', editor && !desktop.matches ? '0 69 420 68' : '0 0 420 160');
-}
-desktop.addEventListener('change', coast);
+// Deterministic decorative water texture from the approved harbour artwork.
+let seed = 4;
+const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+$('ripples').innerHTML = Array.from({length:410}, (_,i) => {
+  const x = rand()*400, y = 168+rand()*53, w = rand()*26+2;
+  return `<rect x="${x}" y="${y}" width="${w}" height="${rand()*1.7+.3}" fill="${Math.abs(x+w/2-124)<rand()*58?'#ffda8a':i%2?'#29345a':'#ff9c78'}" opacity="${rand()*.7+.2}"/>`;
+}).join('');
 const current = () => navigator.onLine && !suspended && !waiting() && isFresh(live) ? live : null;
 function putText(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }
 function renderQuote() {
@@ -39,10 +38,10 @@ function renderQuote() {
   if (price.dataset.cents !== String(quote?.cents)) {
     price.dataset.cents = String(quote?.cents);
     const [whole, fraction] = quote ? parts(quote.cents) : ['···',''];
-    price.className = quote ? `digits-${Math.max(0, Math.floor(quote.cents/100).toString().length-6)}` : '';
-    price.innerHTML = whole + (quote ? `<small>.${fraction}</small>` : '');
+    price.dataset.wide = String(Boolean(quote && quote.cents >= 100_000_000));
+    price.innerHTML = (quote ? '<span class="currency">$</span>' : '') + whole + (quote ? `<small>.${fraction}</small>` : '');
   }
-  putText('stamp', `Coinbase spot · ${quote ? 'Updated '+stamp(quote.at) : 'No update yet'}`);
+  putText('stamp', `Coinbase spot · ${quote ? stamp(quote.at) : 'No update yet'}`);
   putText('reason', fresh ? '' : `${quote ? 'Last known price.' : !navigator.onLine ? 'No saved price.' : ''} ${!navigator.onLine ? 'Checks paused until connected.' : cooling ? 'Retry after '+stamp(cooldown.until)+'.' : busy ? (quote ? 'Waiting for a new quote.' : '') : problem || (quote ? 'Refresh for a new quote.' : '')}`.trim());
   refresh.setAttribute('aria-disabled', String(busy || cooling || !navigator.onLine));
   clearTimeout(expiry);
@@ -60,12 +59,12 @@ function list(focus) {
     listKey = key;
     const permission = notifications();
     const delivery = {denied:'Blocked in browser settings. In-app alerts still work.', unavailable:'Not supported here. In-app alerts still work.', granted:'On for active checks. In-app alerts stay on.'}[permission];
+    const deliveryOpen = panel.querySelector('details')?.open;
     panel.innerHTML = (storageError ? '<p class="notice" role="status">Local storage is unavailable. Alert changes could not be saved.</p>' : '') +
       saved.alerts.filter(a => a.hit && !a.dismissed).map(a => `<article class="notice"><h2>Target reached</h2><p>${alertText(a)}<br>Observed ${money(a.hit.cents,true)} at ${stamp(a.hit.observed)}.</p><button id="dismiss-${a.id}" data-action="dismiss" data-id="${a.id}" aria-label="Dismiss notice: ${alertText(a)}">Dismiss</button></article>`).join('') +
-      `<button id="new" class="primary" data-action="new"><span aria-hidden="true">+</span> Set price alert</button>
-      <div class="row title"><h2>Price alerts</h2><span class="caption">On this device</span></div>
-      ${saved.alerts.length ? saved.alerts.map(a => `<button id="row-${a.id}" class="target" data-action="edit" data-id="${a.id}"><svg class="arrow" viewBox="0 0 36 40" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><g transform="${a.direction === 'up' ? '' : 'rotate(180 18 20)'}"><path d="M18 35V6m-9 9 9-9 9 9M2 24h12m8 0h12"/></g></svg><span><span class="dir">${direction(a)}</span><b>${money(a.cents)}</b></span><span class="tag ${a.hit ? 'hit' : ''}">${a.hit ? 'Triggered' : 'Armed'}</span><span class="chev" aria-hidden="true">›</span></button>`).join('') : '<p class="empty">No alerts yet. Set a target above or below the Bitcoin price.</p>'}
-      <p>${note}</p>${delivery ? `<b>Device notifications</b><p>${delivery}</p>` : '<button class="notify" id="enable" data-action="enable">Device notifications <span>Enable</span></button>'}`;
+      `<div class="row title"><h2 id="log-title">Price alerts</h2><span class="caption">${saved.alerts.length ? `${saved.alerts.length} on this device` : 'On this device'}</span></div>
+      ${saved.alerts.length ? saved.alerts.map(a => `<button id="row-${a.id}" class="target" data-action="detail" data-id="${a.id}"><span class="disc ${a.direction === 'down' ? 'down' : ''}" aria-hidden="true"><svg width="22" viewBox="0 0 24 24"><path d="${a.direction === 'up' ? 'M5 19L19 5M6 5h13v13' : 'M5 5l14 14M6 19h13V6'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><span class="dir">${direction(a)}</span><b>${money(a.cents)}</b></span><span class="tag ${a.hit ? 'hit' : ''}">${a.hit ? 'Triggered' : 'Armed'}</span><span class="chev" aria-hidden="true">›</span></button>`).join('') : '<p class="empty">No alerts yet. Set a target above or below the Bitcoin price.</p>'}
+      <details class="delivery" ${deliveryOpen ? 'open' : ''}><summary>Monitoring &amp; notifications</summary><p>${note}</p>${delivery ? `<b>Device notifications</b><p>${delivery}</p>` : '<button class="notify" id="enable" data-action="enable">Device notifications <span>Enable</span></button>'}</details>`;
     if (prior && prior !== 'refresh') ($(prior) || $('new')).focus({preventScroll: !focus});
   }
 }
@@ -110,40 +109,58 @@ function readTarget() {
   if (!/^(?:\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d{1,2})?$/.test(text)) return null;
   const [whole, fraction=''] = text.replaceAll(',','').split('.');
   const cents = Number(whole)*100 + Number(fraction.padEnd(2,'0'));
-  return cents ? {cents, direction: panel.querySelector('input:checked').value} : null;
+  return cents ? {cents, direction: content.querySelector('input:checked').value} : null;
 }
 function guidance() {
   if (!editor || !$('guidance')) return;
   const target = readTarget(), quote = current();
   const immediate = Boolean(target && quote && meets(target,quote));
-  const message = immediate ? 'Already met. Saving will trigger this alert now if the quote is still fresh and qualifies.' : !quote ? 'Saved on this device. Checks resume with a fresh price.' : `Alerts fire once. ${note}`;
+  const message = immediate ? 'Already met. Saving will trigger this alert now if the quote is still fresh and qualifies.' : !quote ? 'Saved on this device. Checks resume with a fresh price.' : 'Fires once while the app is active. Checks resume on reopen.';
+  putText('reference', quote ? `Current spot: ${money(quote.cents,true)}` : 'No fresh spot quote');
   $('guidance').classList.toggle('notice', immediate);
   putText('guidance', message);
   putText('save', immediate ? 'Save & trigger now' : editor.original?.hit ? 'Save & re-arm' : editor.original ? 'Save changes' : 'Save alert');
   return immediate;
 }
+const sheetHeader = title => `<div class="row"><h2 id="editor-title" tabindex="-1">${title}</h2><button type="button" class="close" data-action="close" aria-label="Cancel">×</button></div>`;
+function revealSheet() {
+  if (!sheet.open) sheet.showModal();
+  $('editor-title').focus();
+}
+function openDetail(original, opener) {
+  editor = {original, opener, view:'detail'};
+  content.innerHTML = `${sheetHeader('Alert details')}<div class="detail">
+    <div class="caption">Bitcoin · ${direction(original).toLowerCase()} · SGD</div>
+    <b>${money(original.cents)}</b><div class="tag ${original.hit ? 'hit' : ''}">${original.hit ? 'Triggered' : 'Armed'}</div>
+    <p>${original.hit ? `Observed ${money(original.hit.cents,true)} at ${stamp(original.hit.observed)}.` : 'Fires once while the app is active. Checks resume on reopen.'}</p>
+    <button class="primary" type="button" data-action="close">Done</button>
+    <div class="detail-actions"><button type="button" data-action="edit">Edit alert</button><button type="button" data-action="ask-delete">Delete alert</button></div></div>`;
+  revealSheet();
+}
 function openEditor(original, opener) {
-  editor = {original, opener, deleting:false};
-  coast();
-  panel.innerHTML = `<form id="editor-form" novalidate><div class="row"><h2 id="editor-title" tabindex="-1">${original ? 'Edit alert' : 'New alert'}</h2><button type="button" class="close" data-action="close" aria-label="Cancel">×</button></div>
+  editor = {original, opener, view:'edit'};
+  content.innerHTML = `<form id="editor-form" novalidate>${sheetHeader(original ? 'Edit alert' : 'Set price alert')}
     <fieldset class="choice"><legend class="sr-only">Alert direction</legend><label><input type="radio" name="direction" value="up" ${original?.direction !== 'down' ? 'checked' : ''}><span>At or above</span></label><label><input type="radio" name="direction" value="down" ${original?.direction === 'down' ? 'checked' : ''}><span>At or below</span></label></fieldset>
-    <label class="caption" for="amount">Target price (USD)</label><div class="amount"><span aria-hidden="true">US$</span><input id="amount" inputmode="decimal" autocomplete="off" aria-describedby="input-error guidance" value="${original ? amount(original.cents) : ''}"></div>
+    <label class="caption" for="amount">Target price (SGD)</label><div class="step row"><button type="button" data-action="less" aria-label="Subtract 500 Singapore dollars">−</button><div class="amount"><span aria-hidden="true">$</span><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="input-error guidance" value="${original ? amount(original.cents) : ''}"></div><button type="button" data-action="more" aria-label="Add 500 Singapore dollars">+</button></div>
+    <div class="ticks" aria-hidden="true"></div><p id="reference" class="caption"></p>
     <p id="input-error" class="hit" role="status" hidden></p><p id="guidance" aria-live="polite"></p><button class="primary" id="save" type="submit"></button>
     ${original ? '<button class="remove" type="button" data-action="ask-delete">Delete alert</button>' : ''}</form>`;
-  guidance(); $('editor-title').focus();
+  guidance(); revealSheet();
 }
 function closeEditor(focus) {
-  const opener = editor?.opener;
-  editor = null; coast(); list(focus || opener || 'new');
+  const id = focus || editor?.opener || 'new';
+  editor = null;
+  sheet.close(); content.replaceChildren();
+  list(id);
 }
 function editorError(message) {
   $('input-error').hidden = false; putText('input-error', message);
 }
-panel.addEventListener('input', () => {
+content.addEventListener('input', () => {
   if (!$('amount')) return;
   $('input-error').hidden = true; $('amount').removeAttribute('aria-invalid'); guidance();
 });
-panel.addEventListener('submit', async event => {
+content.addEventListener('submit', async event => {
   event.preventDefault();
   if (!editor || editor.pending) return;
   const target = readTarget();
@@ -160,12 +177,12 @@ panel.addEventListener('submit', async event => {
       if (quote && meets(target,quote) && !confirmed) return {confirm:true};
       const alert = {...target, id:original?.id ?? crypto.randomUUID(), revision:crypto.randomUUID()};
       if (index < 0) local.alerts.push(alert); else local.alerts[index] = alert;
-      return {hits:claim([alert],quote)};
+      return {id:alert.id, hits:claim([alert],quote)};
     });
     apply(value);
     if (result.confirm) { editorError('A new price already meets this target. Confirm with Save & trigger now.'); return; }
     if (result.conflict) { editorError('This alert changed in another tab. Close and reopen it before editing.'); return; }
-    closeEditor(); broadcast(result.hits); void notify(result.hits);
+    closeEditor(`row-${result.hits[0]?.id ?? result.id}`); broadcast(result.hits); void notify(result.hits);
   } catch (error) { storageFailed(error); editorError('Could not save this alert on this device.'); }
   finally { session.pending = false; }
 });
@@ -190,26 +207,53 @@ async function changeAlert(id, action) {
   } catch (error) { storageFailed(error); if (session) putText('delete-copy','Could not delete this alert on this device.'); }
   finally { if (session) session.pending = false; }
 }
+$('new').addEventListener('click', () => openEditor(null, 'new'));
 panel.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
-  if (!button || editor?.pending) return;
+  if (!button || editor) return;
   const {action,id} = button.dataset;
-  if (action === 'new' || action === 'edit') openEditor(saved.alerts.find(a => a.id === id),button.id);
-  else if (action === 'close') closeEditor();
-  else if (action === 'ask-delete') {
-    editor.deleting = true;
-    panel.innerHTML = `<div class="row"><h2 id="editor-title" tabindex="-1">Delete alert?</h2><button class="close" data-action="keep" aria-label="Cancel deletion">×</button></div><p id="delete-copy">${alertText(editor.original)}. This removes the target from this device.</p><button class="danger" data-action="delete" data-id="${editor.original.id}">Delete alert</button><button class="remove" data-action="keep">Keep alert</button>`;
-    $('editor-title').focus();
-  } else if (action === 'keep') openEditor(editor.original,editor.opener);
-  else if (action === 'delete' || action === 'dismiss') await changeAlert(id,action);
+  if (action === 'detail') {
+    const alert = saved.alerts.find(a => a.id === id);
+    if (alert) openDetail(alert,button.id);
+  } else if (action === 'dismiss') await changeAlert(id,action);
   else if (action === 'enable') {
     try { await Notification.requestPermission(); } catch (error) { console.warn(error); }
     list();
   }
 });
-window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !editor || editor.pending) return;
-  if (editor.deleting) openEditor(editor.original,editor.opener); else closeEditor();
+function keepAlert() {
+  const {original,opener,previous} = editor;
+  if (previous === 'edit') openEditor(original,opener); else openDetail(original,opener);
+}
+content.addEventListener('click', async event => {
+  const button = event.target.closest('[data-action]');
+  if (!button || !editor || editor.pending) return;
+  const {original,opener} = editor;
+  const {action,id} = button.dataset;
+  if (action === 'close') closeEditor();
+  else if (action === 'edit') openEditor(original,opener);
+  else if (action === 'less' || action === 'more') {
+    const base = readTarget()?.cents ?? current()?.cents ?? 0;
+    const adjusted = base + (action === 'less' ? -50_000 : 50_000);
+    if (adjusted > 0 && adjusted <= 99_999_999_999) {
+      $('amount').value = amount(adjusted);
+      $('amount').dispatchEvent(new Event('input', {bubbles:true}));
+    }
+  } else if (action === 'ask-delete') {
+    editor.previous = editor.view;
+    editor.view = 'delete';
+    content.innerHTML = `${sheetHeader('Delete alert?')}<p id="delete-copy">${alertText(original)}. This removes the target from this device.</p><button class="primary danger" data-action="delete" data-id="${original.id}">Delete alert</button><button class="remove" data-action="keep">Keep alert</button>`;
+    revealSheet();
+  } else if (action === 'keep') keepAlert();
+  else if (action === 'delete') await changeAlert(id,action);
+});
+sheet.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (!editor || editor.pending) return;
+  if (editor.view === 'delete') keepAlert(); else closeEditor();
+});
+sheet.addEventListener('click', event => {
+  if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top && !editor?.pending) closeEditor();
 });
 
 function schedule() {

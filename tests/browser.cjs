@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {chromium} = require('playwright');
 const {serve} = require('./serve.cjs');
-const endpoint = 'https://api.coinbase.com/v2/prices/BTC-USD/spot?';
+const endpoint = 'https://api.coinbase.com/v2/prices/BTC-SGD/spot?';
 const source = `${endpoint}*`;
 const results = {fixtures:[], errors:[]};
 const pass = text => { results.fixtures.push(text); console.log(text); };
@@ -16,7 +16,7 @@ async function target(p,price,below) {
     await p.locator('.choice label').getByText('At or below').click();
     assert.equal(await p.getByRole('radio',{name:'At or below'}).isChecked(),true);
   }
-  await p.getByLabel('Target price (USD)').fill(price);
+  await p.getByLabel('Target price (SGD)').fill(price);
 }
 async function submit(p) { await p.locator('#save').click(); }
 async function layout(p,width,state,capture=true) {
@@ -42,7 +42,7 @@ async function layout(p,width,state,capture=true) {
     results.live = {url:r.url(),status:r.status(),headers:Object.fromEntries(['access-control-allow-origin','cache-control','cf-cache-status','content-type','date','last-modified'].map(name=>[name,headers[name]])),body:await r.json()};
     assert.equal(r.status(),200);
     assert.equal(results.live.body.data.base,'BTC');
-    assert.equal(results.live.body.data.currency,'USD');
+    assert.equal(results.live.body.data.currency,'SGD');
     await quality(live,'Fresh');
     results.live.ui = await live.locator('.readout').innerText();
     assert.ok(Date.now()-Date.parse(results.live.headers['last-modified']) < 90_000);
@@ -70,7 +70,7 @@ async function layout(p,width,state,capture=true) {
     const routes=route=>{
       const at = Date.now() + (mode==='stale'?-600_000:0);
       if (mode==='error') return route.fulfill({status:500});
-      return route.fulfill({json:{data:{base:'BTC',currency:mode==='wrong currency'?'SGD':'USD',amount:quote.toFixed(2)}},headers:mode==='undated'?{}:{'Last-Modified':new Date(at).toUTCString()}});
+      return route.fulfill({json:{data:{base:'BTC',currency:mode==='wrong currency'?'USD':'SGD',amount:quote.toFixed(2)}},headers:mode==='undated'?{}:{'Last-Modified':new Date(at).toUTCString()}});
     };
     await c.route(source,routes);
     const p=await c.newPage(); p.on('pageerror',e=>results.errors.push(String(e)));
@@ -79,28 +79,43 @@ async function layout(p,width,state,capture=true) {
     await p.goto(url); await quality(p,'Fresh');
     await p.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
     assert.equal(await p.evaluate(()=>Notification.permission),'denied');
+    await p.getByText('Monitoring & notifications').click();
     await p.getByText('Blocked in browser settings. In-app alerts still work.').waitFor();
-    await p.keyboard.press('Tab'); assert.equal(await p.evaluate(()=>document.activeElement.id),'refresh');
+    await p.getByText('Monitoring & notifications').click();
+    await p.locator('#refresh').focus();
+    await p.keyboard.press('Tab'); assert.equal(await p.evaluate(()=>document.activeElement.tagName),'SUMMARY');
     await p.keyboard.press('Tab'); assert.equal(await p.evaluate(()=>document.activeElement.id),'new');
     for(const width of [320,390,1440]) await layout(p,width,'fresh',width!==320);
     await p.setViewportSize({width:390,height:844});
-    await open(p); assert.equal(await p.evaluate(()=>document.activeElement.id),'editor-title');
+    await p.getByRole('button',{name:'Set price alert'}).tap(); assert.equal(await p.evaluate(()=>document.activeElement.id),'editor-title');
     await p.keyboard.press('Escape'); assert.equal(await p.evaluate(()=>document.activeElement.id),'new');
     await open(p); await target(p,'0'); await submit(p); await p.getByText(/Enter a price above zero/).waitFor();
+    await target(p,'149,500');
+    await p.getByRole('button',{name:'Add 500 Singapore dollars'}).tap();
+    assert.equal(await p.locator('#amount').inputValue(),'150,000');
+    await p.getByRole('button',{name:'Subtract 500 Singapore dollars'}).tap();
+    assert.equal(await p.locator('#amount').inputValue(),'149,500');
     await target(p,'150,000');
+    await p.locator('#amount').blur();
     for(const width of [320,390,1440]) await layout(p,width,'setup',width!==320);
     await p.setViewportSize({width:390,height:844}); await submit(p); await rows(p).first().waitFor();
     await open(p); await target(p,'138,500',true); await submit(p);
     await p.waitForFunction(()=>document.querySelectorAll('.target').length===2);
     for(const width of [320,390,1440]) await layout(p,width,'armed',width!==320);
+    await p.setViewportSize({width:390,height:844});
+    await rows(p).first().tap();
+    await p.getByRole('dialog',{name:'Alert details'}).getByText('Armed').waitFor();
+    await layout(p,390,'detail');
+    await p.getByRole('button',{name:'Done'}).tap();
+    assert.equal(await p.evaluate(()=>document.activeElement.className),'target');
     pass('Focus order, Escape restoration, decimal validation, creation and denied-notification fallback');
 
     for (const failure of ['undated','stale','error','wrong currency']) {
       mode=failure; quote=150021.08;
       await p.locator('#refresh').click(); await quality(p,'Out of date');
-      assert.equal(await hit(p).count(),0); assert.equal(await p.locator('#price').textContent(),'147,682.40');
+      assert.equal(await hit(p).count(),0); assert.equal(await p.locator('#price').textContent(),'$147,682.40');
     }
-    pass('Undated, stale, failed and SGD responses cannot fire and do not overwrite the last quote');
+    pass('Undated, stale, failed and USD responses cannot fire and do not overwrite the last quote');
     mode='good'; quote=150021.08;
     const other=await c.newPage(); other.on('pageerror',e=>results.errors.push(String(e)));
     await Promise.all([other.goto(url),p.reload()]);
@@ -118,14 +133,14 @@ async function layout(p,width,state,capture=true) {
     await p.reload(); await quality(p,'Fresh'); assert.equal(await hit(p).count(),0); await rows(p).first().getByText('Triggered').waitFor();
     pass('Two tabs/reopen see one persistent hit; dismissal persists and does not re-arm');
 
-    await rows(p).first().click(); await target(p,'150021.08');
+    await rows(p).first().click(); await p.getByRole('button',{name:'Edit alert'}).click(); await target(p,'150021.08');
     await exact(p,'#save','Save & trigger now'); assert.equal(await hit(p).count(),0);
     await submit(p); await hit(p).waitFor();
     await p.getByRole('button',{name:/Dismiss notice/}).click(); await hit(p).waitFor({state:'detached'});
     quote=138500;
     await p.locator('#refresh').click(); await hit(p).waitFor();
-    await p.getByText('At or below US$138,500',{exact:false}).first().waitFor();
-    await rows(p).first().click(); await p.getByRole('button',{name:'Delete alert'}).click();
+    await p.getByText('At or below S$138,500',{exact:false}).first().waitFor();
+    await rows(p).first().click(); await p.getByRole('button',{name:'Edit alert'}).click(); await p.getByRole('button',{name:'Delete alert'}).click();
     await p.getByRole('heading',{name:'Delete alert?'}).waitFor();
     await p.getByRole('button',{name:'Keep alert'}).click();
     await p.getByRole('heading',{name:'Edit alert'}).waitFor();
@@ -135,19 +150,30 @@ async function layout(p,width,state,capture=true) {
 
     await p.getByRole('button',{name:/Dismiss notice/}).click();
     await hit(p).waitFor({state:'detached'});
-    await c.setOffline(true); await p.reload(); await quality(p,'Offline');
+    await c.unroute(source);
+    await c.setOffline(true);
+    // This Chromium resets navigator.onLine on a service-worker navigation
+    // under legacy network emulation; pin renderer state with the dedicated CDP API.
+    await cdp.send('Network.overrideNetworkState',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await quality(p,'Offline');
+    const offlineResponse = await p.reload();
+    const offlineSession = await p.evaluate(() => ({online:navigator.onLine, quality:document.querySelector('#quality')?.textContent}));
+    assert.equal(offlineResponse.fromServiceWorker(),true,'offline navigation must be served by the installed worker');
+    assert.equal(offlineSession.online,false,JSON.stringify(offlineSession));
+    await quality(p,'Offline');
     await rows(p).first().getByText('Triggered').waitFor();
     await p.getByText(/Last known price/).waitFor();
     for(const width of [320,390,1440]) await layout(p,width,'offline',width!==320);
     await open(p); await target(p,'999999999.99'); await submit(p); await p.waitForFunction(()=>document.querySelectorAll('.target').length===2);
-    await p.reload(); await p.getByText('US$999,999,999.99',{exact:true}).waitFor();
+    await p.reload(); await p.getByText('S$999,999,999.99',{exact:true}).waitFor();
     await layout(p,320,'offline-wide',false);
     await rows(p).last().click();
-    assert.equal(await p.getByLabel('Target price (USD)').inputValue(),'999,999,999.99');
+    await p.getByRole('button',{name:'Edit alert'}).click();
+    assert.equal(await p.getByLabel('Target price (SGD)').inputValue(),'999,999,999.99');
     await submit(p);
     await p.getByRole('heading',{name:'Edit alert'}).waitFor({state:'detached'});
-    await p.reload(); await p.getByText('US$999,999,999.99',{exact:true}).waitFor();
-    pass('USD editor round-trips a grouped fractional amount unchanged at 320px');
+    await p.reload(); await p.getByText('S$999,999,999.99',{exact:true}).waitFor();
+    pass('SGD editor round-trips a grouped fractional amount unchanged at 320px');
     pass('Strict repository subpath reopens offline with cached quote and editable persisted alerts');
     await c.close();
 
@@ -158,8 +184,8 @@ async function layout(p,width,state,capture=true) {
     const legacyPage = new URL('legacy-fixture',url).href;
     await usd.route(legacyPage,r=>r.fulfill({contentType:'text/html',body:'<title>Legacy fixture</title>'}));
     await usd.goto(legacyPage);
-    const legacyState = (page, value) => page.evaluate(value => new Promise((resolve,reject)=>{
-      const request = indexedDB.open('straits-signal',1);
+    const legacyState = (page, name, value) => page.evaluate(({name,value}) => new Promise((resolve,reject)=>{
+      const request = indexedDB.open(name,1);
       if (value) request.onupgradeneeded = () => request.result.createObjectStore('local');
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -170,8 +196,10 @@ async function layout(p,width,state,capture=true) {
         tx.oncomplete = () => { db.close(); resolve(operation.result); };
         tx.onabort = () => { db.close(); reject(tx.error); };
       };
-    }),value);
-    await legacyState(usd,legacy);
+    }),{name,value});
+    const sgd = {quote:{cents:6600000,at:1,observed:1},alerts:[{id:'legacy-sgd',revision:'1',cents:8000000,direction:'up'}]};
+    await legacyState(usd,'straits-signal-usd',legacy);
+    await legacyState(usd,'straits-signal',sgd);
     await usd.addInitScript(()=>{
       window.channels = [];
       window.notificationsShown = [];
@@ -185,11 +213,12 @@ async function layout(p,width,state,capture=true) {
       };
     });
     let available = false;
-    await isolated.route(source,r=>available ? r.fulfill({json:{data:{base:'BTC',currency:'USD',amount:'70000.25'}},headers:{'Last-Modified':new Date().toUTCString()}}) : r.fulfill({status:500}));
-    await usd.goto(url); await quality(usd,'Unavailable');
-    assert.equal(await usd.locator('#price').textContent(),'···');
-    assert.equal(await rows(usd).count(),0);
-    assert.deepEqual(await usd.evaluate(()=>window.channels),['straits-signal-usd']);
+    await isolated.route(source,r=>available ? r.fulfill({json:{data:{base:'BTC',currency:'SGD',amount:'70000.25'}},headers:{'Last-Modified':new Date().toUTCString()}}) : r.fulfill({status:500}));
+    await usd.goto(url); await quality(usd,'Out of date');
+    assert.equal(await usd.locator('#price').textContent(),'$66,000.00');
+    await rows(usd).getByText('S$80,000',{exact:true}).waitFor();
+    assert.equal(await rows(usd).count(),1);
+    assert.deepEqual(await usd.evaluate(()=>window.channels),['straits-signal']);
     await usd.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
     available = true;
     await usd.locator('#refresh').click(); await quality(usd,'Fresh');
@@ -199,11 +228,12 @@ async function layout(p,width,state,capture=true) {
     await hit(usd).waitFor();
     await usd.waitForFunction(()=>window.notificationsShown.length===1);
     assert.deepEqual(await usd.evaluate(()=>window.notificationsShown),[
-      {title:'Straits Signal · Target reached',body:'At or above US$70,000.25 · Observed US$70,000.25'}
+      {title:'Straits Signal · Target reached',body:'At or above S$70,000.25 · Observed S$70,000.25'}
     ]);
-    assert.deepEqual(await legacyState(usd),legacy);
+    assert.deepEqual(await legacyState(usd,'straits-signal-usd'),legacy);
+    assert.deepEqual((await legacyState(usd,'straits-signal')).alerts[0],sgd.alerts[0]);
     await isolated.close();
-    pass('Legacy SGD IndexedDB is untouched and invisible; only the USD channel opens and notification payload uses US$');
+    pass('Legacy SGD survives and remains visible; USD is byte-for-value untouched and invisible; notifications and cross-tab channel use SGD');
 
     const limited = await b.newContext();
     const epoch = Date.parse('2026-01-01T00:00:00Z');
@@ -221,14 +251,14 @@ async function layout(p,width,state,capture=true) {
       }
       if (n === 2) return route.fulfill({status:429,headers:retryHeaders('120')});
       const at = Number(new URL(route.request().url()).searchParams.get('_'));
-      return route.fulfill({json:{data:{base:'BTC',currency:'USD',amount:'138500.00'}},headers:{'Last-Modified':new Date(at).toUTCString()}});
+      return route.fulfill({json:{data:{base:'BTC',currency:'SGD',amount:'138500.00'}},headers:{'Last-Modified':new Date(at).toUTCString()}});
     });
     // Seed the previous shell before v3 installs; activation must remove it.
     const seed = new URL('cache-fixture',url).href;
     await first.route(seed,r=>r.fulfill({contentType:'text/html',body:'<title>Cache fixture</title>'}));
     await first.goto(seed);
     await first.evaluate(async scope => {
-      const cache = await caches.open(`straits-signal-v2:${scope}`);
+      const cache = await caches.open(`straits-signal-v3:${scope}`);
       await cache.put(new URL('app.js',scope),new Response('old app'));
     },url);
     const pending = openTab.waitForRequest(source);
@@ -247,13 +277,13 @@ async function layout(p,width,state,capture=true) {
       const {state}=await import('./store.js'); return (await state()).value.cooldown;
     }),{until:epoch+120_000,limited:true});
     await first.evaluate(()=>{
-      const listener = new BroadcastChannel('straits-signal-usd');
+      const listener = new BroadcastChannel('straits-signal');
       window.shortCommitted = new Promise(done=>listener.addEventListener('message',()=>{ listener.close(); done(); },{once:true}));
     });
     releaseShort(); await first.evaluate(()=>window.shortCommitted);
     assert.equal(await cooldown(openTab),reason,'late shorter 503 must not replace the 429');
     await first.evaluate(()=>navigator.serviceWorker.controller || new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(),{once:true})));
-    assert.deepEqual(await first.evaluate(()=>caches.keys()),[`straits-signal-v3:${url}`]);
+    assert.deepEqual(await first.evaluate(()=>caches.keys()),[`straits-signal-v4:${url}`]);
     await first.locator('#refresh').evaluate(button=>button.click());
     await first.reload(); assert.equal(await cooldown(first),reason);
     await first.close();
@@ -269,7 +299,7 @@ async function layout(p,width,state,capture=true) {
       const {state}=await import('./store.js'); return (await state()).value.cooldown;
     }),undefined);
     results.cooldownRequests = {beforeDeadline:2,afterRecovery:count};
-    pass('Shared 429 deadline survives manual refresh, reload, reopen and a late shorter 503; clock-driven recovery and v2 cache cleanup pass');
+    pass('Shared 429 deadline survives manual refresh, reload, reopen and a late shorter 503; clock-driven recovery and v3 cache cleanup pass');
     await limited.close();
 
     const concurrent=await b.newContext();
@@ -288,7 +318,7 @@ async function layout(p,width,state,capture=true) {
     pass('Direct concurrent two-tab transaction probe: exactly one successful claim');
     assert.deepEqual(results.errors,[]);
     results.fixturesPassed=true;
-    if (results.liveFailure) throw new Error('Live BTC-USD verification failed; see liveFailure.');
+    if (results.liveFailure) throw new Error('Live BTC-SGD verification failed; see liveFailure.');
     results.passed=true;
   } catch(e) { results.passed=false; results.failure=String(e.stack||e); throw e; }
   finally { await b?.close(); server.close(); await fs.writeFile('evidence/browser-results.json',JSON.stringify(results,null,2)+'\n'); }
