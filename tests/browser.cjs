@@ -253,7 +253,7 @@ async function layout(p,width,state,capture=true) {
       const at = Number(new URL(route.request().url()).searchParams.get('_'));
       return route.fulfill({json:{data:{base:'BTC',currency:'SGD',amount:'138500.00'}},headers:{'Last-Modified':new Date(at).toUTCString()}});
     });
-    // Seed the previous shell before v3 installs; activation must remove it.
+    // Seed an older shell before the current one installs; activation must remove it.
     const seed = new URL('cache-fixture',url).href;
     await first.route(seed,r=>r.fulfill({contentType:'text/html',body:'<title>Cache fixture</title>'}));
     await first.goto(seed);
@@ -283,7 +283,7 @@ async function layout(p,width,state,capture=true) {
     releaseShort(); await first.evaluate(()=>window.shortCommitted);
     assert.equal(await cooldown(openTab),reason,'late shorter 503 must not replace the 429');
     await first.evaluate(()=>navigator.serviceWorker.controller || new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(),{once:true})));
-    assert.deepEqual(await first.evaluate(()=>caches.keys()),[`straits-signal-v4:${url}`]);
+    assert.deepEqual(await first.evaluate(()=>caches.keys()),[`straits-signal-v5:${url}`]);
     await first.locator('#refresh').evaluate(button=>button.click());
     await first.reload(); assert.equal(await cooldown(first),reason);
     await first.close();

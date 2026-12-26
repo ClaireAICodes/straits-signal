@@ -1,4 +1,4 @@
-const cacheName = `straits-signal-v4:${self.registration.scope}`;
+const cacheName = `straits-signal-v5:${self.registration.scope}`;
 const shell = ['./', './index.html', './app.css', './app.js', './quote.js', './store.js', './manifest.webmanifest', './icons/signal.svg', './icons/signal-192.png', './icons/signal-512.png'];
 const urls = new Set(shell.map(path => new URL(path,self.registration.scope).href));
 // Let an update wait until existing clients close. Never swap the shell beneath an open tab.

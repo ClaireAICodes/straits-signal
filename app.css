@@ -10,7 +10,7 @@ button { appearance:none;justify-content:center;border:0;color:inherit;cursor:po
 button:hover { transform:translateY(-2px);background:#101d3910 }
 button:active { transform:scale(.97) }
 svg { display:block }
-#sky { background:linear-gradient(#101d39 10%,#233964 60%,#324c7a);color:var(--paper);padding-top:max(env(safe-area-inset-top),14px);flex:auto;display:flex;flex-direction:column }
+#sky { background:#101d39 linear-gradient(#101d39 10%,#233964 60%,#324c7a);color:var(--paper);padding-top:calc(14px + env(safe-area-inset-top,0px));flex:auto;display:flex;flex-direction:column }
 header,.readout,#log,footer { padding-inline:max(var(--p),env(safe-area-inset-left)) max(var(--p),env(safe-area-inset-right)) }
 h1 { font-size:18px;letter-spacing:-.045em }
 .pair { font-size:15px;font-weight:600 }
